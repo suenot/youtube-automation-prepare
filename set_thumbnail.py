@@ -1,35 +1,103 @@
 #!/usr/bin/env python3
-"""Set custom thumbnails on already-published videos.
+"""Set custom thumbnails on already-uploaded videos and prove that YouTube shows them.
 
-publish.py sometimes reports "thumbnail input not ready; skipping" — the
-uploader element mounts late in the details dialog — which leaves the video on
-an auto-generated frame. This sets them after the fact, in batch.
+publish.py sometimes reports "thumbnail input not ready; skipping" (the uploader
+element mounts late in the details dialog), which leaves the video on an
+auto-generated frame. This sets them after the fact, in batch.
 
     python set_thumbnail.py @marketmaker-cc VIDEO_ID thumb.png [VIDEO_ID thumb.png ...]
+    python set_thumbnail.py --check @marketmaker-cc VIDEO_ID thumb.png [...]   (verify only, change nothing)
+
+A click on Save is not proof: YouTube caps custom thumbnails at roughly 10 per
+day per channel, and past that the "Build your channel history" modal appears
+and the save silently does nothing. So after saving, the page is reloaded, every
+thumbnail image Studio shows for the video is downloaded and compared with the
+PNG (32x18 grey, mean difference). The video passes only when one of them
+matches. Each verified pair writes <png stem>.uploaded.json next to the PNG
+(video id, sha256 of the PNG, difference), which the lesson flow gate "uploaded"
+reads. Exit code 1 when any video is not verified.
 
 The file input is hidden, so the locator API refuses to touch it (actionability
-check never passes). Grab an ElementHandle instead — set_input_files on a handle
+check never passes). Grab an ElementHandle instead: set_input_files on a handle
 works on hidden inputs.
-
-YouTube caps custom thumbnails at roughly 10 per day per channel; past that the
-"Build your channel history" modal appears and the save silently does nothing.
 """
 import asyncio
+import hashlib
+import json
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 from camoufox_session import make_camoufox, prepare_page, log
 from channel import select_channel
 
-STUDIO_VIDEO = "https://studio.youtube.com/video/{vid}/edit"
+MATCH_MAX = 0.08   # our cover against YouTube's re-encode: about 0.01-0.03; against an auto frame: 0.15 and more
+
+
+def grey32(src) -> bytes:
+    """Decode an image (path or bytes) to 32x18 grey pixels with ffmpeg."""
+    args = ["ffmpeg", "-v", "error", "-i", "pipe:0" if isinstance(src, bytes) else str(src),
+            "-vf", "scale=32:18,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"]
+    r = subprocess.run(args, input=src if isinstance(src, bytes) else None, capture_output=True)
+    return r.stdout if r.returncode == 0 and len(r.stdout) == 32 * 18 else b""
+
+
+def diff(a: bytes, b: bytes) -> float:
+    return sum(abs(x - y) for x, y in zip(a, b)) / (255 * len(a)) if a and b else 1.0
+
+
+THUMB_JS = """(vid) => {
+  const inBox = i => i.closest('ytcp-thumbnail-uploader, ytcp-video-thumbnail-editor, ytcp-still-cell, #still-picker, ytcp-video-info');
+  return [...new Set([...document.querySelectorAll('img')]
+    .filter(i => i.complete && i.naturalWidth > 0)
+    .map(i => [i, i.currentSrc || i.src])
+    .filter(([i, s]) => s && s.startsWith('http') && (s.includes(vid) || (inBox(i) && s.includes('ytimg'))))
+    .map(([, s]) => s))]; }"""
+
+
+async def shown_thumbs(page, vid: str) -> list[str]:
+    """Thumbnail images Studio shows for the video, once they have loaded (up to ~30 s)."""
+    for _ in range(10):
+        srcs = await page.evaluate(THUMB_JS, vid)
+        if srcs:
+            return srcs
+        await page.wait_for_timeout(3000)
+    return []
+
+
+async def verify(page, vid: str, png: Path, tries: int = 3) -> float | None:
+    ref = grey32(png)
+    for t in range(tries):
+        await page.reload(wait_until="domcontentloaded", timeout=90_000)
+        await page.wait_for_timeout(9000)
+        best = None
+        for src in await shown_thumbs(page, vid):
+            try:
+                r = await page.request.get(src, timeout=30_000)
+                if not r.ok:
+                    continue
+                d = diff(grey32(await r.body()), ref)
+            except Exception:  # noqa: BLE001
+                continue
+            log(f"  {vid} shown {src.split('?')[0][-40:]} diff {d:.3f}")
+            best = d if best is None else min(best, d)
+        if best is not None and best <= MATCH_MAX:
+            return best
+        log(f"  {vid} not verified yet (best diff {best}), try {t + 1}/{tries}")
+        await page.wait_for_timeout(20_000)
+    return None
+
+
+def record(vid: str, png: Path, handle: str, d: float) -> None:
+    out = png.with_name(png.stem + ".uploaded.json")
+    out.write_text(json.dumps({"video_id": vid, "handle": handle, "thumb": png.name,
+                               "thumb_sha256": hashlib.sha256(png.read_bytes()).hexdigest(),
+                               "diff": round(d, 4), "verified_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")},
+                              indent=1), encoding="utf-8")
 
 
 async def set_one(page, vid: str, png: Path) -> bool:
-    from youtube_ui import open_video_via_ui
-    if not await open_video_via_ui(page, vid, log):
-        return False
-    await page.wait_for_timeout(4000)
-
     el = (await page.query_selector("ytcp-thumbnail-uploader input[type='file']")
           or await page.query_selector("input[type='file']"))
     if el is None:
@@ -37,38 +105,54 @@ async def set_one(page, vid: str, png: Path) -> bool:
         return False
     await el.set_input_files(str(png))
     await page.wait_for_timeout(5000)
-
     for name in ("Save", "SAVE"):
         try:
             await page.get_by_role("button", name=name).first.click(timeout=6000)
-            await page.wait_for_timeout(4000)
-            log(f"{vid} SAVED")
+            await page.wait_for_timeout(6000)
+            log(f"{vid} clicked Save")
             return True
         except Exception:
             continue
-    shot = Path(__file__).parent / "debug" / f"thumb_fail_{vid}.png"
-    shot.parent.mkdir(exist_ok=True)
-    try:  # the thumbnail section sits below the fold: show it, not the description
-        await page.locator("ytcp-thumbnail-uploader, #still-picker").first.scroll_into_view_if_needed(timeout=3000)
-    except Exception:
-        log("  no thumbnail uploader on the page")
-    await page.screenshot(path=str(shot))
-    log(f"  {vid} could not click Save (screenshot: {shot})")
+    log(f"  {vid} could not click Save")
     return False
 
 
-async def main(handle: str, pairs: list[tuple[str, Path]]) -> int:
+async def main(handle: str, pairs: list[tuple[str, Path]], check_only: bool) -> int:
+    from youtube_ui import open_video_via_ui
     failed = []
-    async with make_camoufox(False) as ctx:
+    async with make_camoufox(True) as ctx:
         page = await prepare_page(ctx)
         await select_channel(page, handle=handle)
         for vid, png in pairs:
             try:
-                if not await set_one(page, vid, png):
+                if not await open_video_via_ui(page, vid, log):
+                    failed.append(vid); continue
+                await page.wait_for_timeout(4000)
+                if not check_only and not await set_one(page, vid, png):
                     failed.append(vid)
+                else:
+                    d = await verify(page, vid, png, tries=2 if check_only else 3)
+                    if d is None:
+                        failed.append(vid)
+                    else:
+                        log(f"{vid} THUMBNAIL VERIFIED (diff {d:.3f})")
+                        record(vid, png, handle, d)
             except Exception as e:  # noqa: BLE001
                 log(f"  {vid} ERROR: {str(e).splitlines()[0][:80]}")
                 failed.append(vid)
+            if failed and failed[-1] == vid:
+                shot = Path(__file__).parent / "debug" / f"thumb_fail_{vid}.png"
+                shot.parent.mkdir(exist_ok=True)
+                try:  # the thumbnail section sits below the fold: show it, not the description
+                    await page.locator("ytcp-thumbnail-uploader, #still-picker").first.scroll_into_view_if_needed(timeout=3000)
+                    await page.screenshot(path=str(shot))
+                    log(f"  {vid} NOT VERIFIED (screenshot: {shot})")
+                except Exception:
+                    log(f"  {vid} NOT VERIFIED")
+            # leave the edit page so the next video is opened from Content again
+            if len(pairs) > 1:
+                await page.goto("https://studio.youtube.com", wait_until="domcontentloaded", timeout=60_000)
+                await page.wait_for_timeout(4000)
     if failed:
         log(f"failed: {', '.join(failed)}")
     return 1 if failed else 0
@@ -76,13 +160,16 @@ async def main(handle: str, pairs: list[tuple[str, Path]]) -> int:
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    check_only = bool(args) and args[0] == "--check"
+    if check_only:
+        args = args[1:]
     if len(args) < 3 or len(args) % 2 == 0:
         sys.exit(__doc__)
     handle, rest = args[0], args[1:]
     pairs = []
     for vid, png in zip(rest[0::2], rest[1::2]):
-        p = Path(png)
+        p = Path(png).resolve()
         if not p.is_file():
             sys.exit(f"no such thumbnail: {p}")
         pairs.append((vid, p))
-    sys.exit(asyncio.run(main(handle, pairs)))
+    sys.exit(asyncio.run(main(handle, pairs, check_only)))

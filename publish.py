@@ -370,16 +370,22 @@ async def fill_details(page, meta, thumbnail, made_for_kids, debug):
         return False
     if thumbnail and Path(thumbnail).is_file():
         th = page.locator("ytcp-thumbnails-compact-editor-uploader input[type='file'], "
+                          "ytcp-thumbnail-uploader input[type='file'], "   # the selector set_thumbnail.py uses (works 2026-12-12)
                           "#file-loader input[type='file']")
         try:
+            try:
+                await th.first.wait_for(state="attached", timeout=30_000)
+            except Exception:
+                pass
             if await th.count() > 0:
                 await th.first.set_input_files(str(thumbnail))
                 log("  thumbnail set")
                 await page.wait_for_timeout(2000)
             else:
-                log("  thumbnail input not ready; skipping")
+                log("  WARNING: THUMBNAIL NOT SET (input not ready): the video keeps an auto frame; "
+                    "run set_thumbnail.py <handle> <id> <png> after the upload")
         except Exception:
-            log("  thumbnail failed; skipping")
+            log("  WARNING: THUMBNAIL NOT SET (upload failed): run set_thumbnail.py <handle> <id> <png> after the upload")
     if meta["tags"]:
         await ui.click_text(page, ["Show more"], 4000)
         await page.wait_for_timeout(800)

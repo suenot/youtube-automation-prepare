@@ -7,12 +7,16 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Changed
 
 - Document the visible Camoufox handoff for Marketmaker identity checks and CAPTCHAs.
 
 ### Fixed
 
+- `set_thumbnail.py` proves the thumbnail instead of trusting the Save click. After saving it reloads Studio, downloads every thumbnail image Studio shows for the video, compares it with the PNG (32x18 grey, mean difference, pass at 0.08 or less; measured 0.001-0.002 for our covers, 0.11 for another lesson's cover) and exits 1 when none matches. A verified pair writes `<png stem>.uploaded.json` (video id, handle, sha256 of the PNG), which the lesson flow gate reads. `--check` verifies without changing anything. Reason: two lesson 3 drafts kept YouTube's auto frame while the notes said the covers were set.
+- `publish.py` also looks for `ytcp-thumbnail-uploader input[type='file']` (the selector `set_thumbnail.py` uses), waits up to 30 s for it, and logs `WARNING: THUMBNAIL NOT SET` instead of a quiet "skipping".
 - Click Studio's controls with the mouse instead of dispatching `MouseEvent` sequences at the elements found in the shadow DOM. A dispatched event reaches the handler carrying `isTrusted: false`, which is a page's plainest sign that nobody clicked anything. The shadow-DOM search stays; it only reads. Affects `finish_draft_from_list.py`, `set_video_language.py` and `upload_subtitles.py`.
 - Type the upload title and description instead of trying `insert_text`, then `fill`, then `type(delay=0)`, then `execCommand("insertText")`. Measured on a probe page, all four put the text in with a single `input` event and not one keystroke. Typing produces the per-character input events Polymer listens for, so the persisted model is updated the same way; the existing read-back verification is unchanged, so a field that does not take the text still fails.
 - Scroll the virtualized language dropdown with the wheel rather than by assigning `scrollTop` from page script.
