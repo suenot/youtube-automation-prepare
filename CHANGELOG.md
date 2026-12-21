@@ -7,6 +7,12 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+### Added
+
+- `course.py` creates a YouTube course from existing videos in watching order, and fixes the order or the texts of an existing one (`--fix-order`, `--update`). It sets Manual order and moves the videos into the spec order itself, because the Add videos dialog does not keep the click order and a new course starts as "Date published (newest)". It reads the order back from the playlist page and exits 1 when it differs. A course in a language other than the account's interface language is switched to English for the reorder and back, since youtube.com only edits a playlist in the viewer's language. Reason: a 16-lesson course had to be watched in order, and both first attempts showed the last lesson first.
+
 ## [0.3.0] - 2026-12-12
 
 ### Changed

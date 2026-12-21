@@ -178,6 +178,34 @@ Add `--dry-run --debug` to fill and screenshot the schedule without saving it.
 The command verifies the active channel, timezone, accepted date/time and the
 values stored by Studio after saving. Re-running the same schedule is a no-op.
 
+### Playlists and courses
+
+`playlist.py` puts videos into a plain playlist in watching order. `course.py`
+makes a YouTube course (Studio: Create > New course) from videos that are already
+on the channel, and keeps its order:
+
+```bash
+# create: title, description, language and videos from a spec (--dry-run stops before Create)
+python course.py @handle --spec course.json
+# existing course: Manual order, every video moved into the spec order, order read back
+python course.py @handle --fix-order PLxxxx --order Manual --spec course.json
+# existing course: retype title and description from the spec
+python course.py @handle --update PLxxxx --spec course.json
+```
+
+The spec is JSON: `title`, `description`, `language` (as Studio names it,
+for example `English`) and `videos`, a list of `{"id", "title"}` in watching order.
+
+- Videos are picked in the Add videos dialog by the id in their thumbnail URL.
+- The dialog does not keep the click order, and a new course defaults to
+  "Date published (newest)". So `course.py` sets Manual order and, on the
+  public playlist page, sends each video to the bottom in spec order, then
+  reads the order back and fails if it differs.
+- youtube.com edits a playlist only in the viewer's interface language. A course
+  in another language is switched to English for the reorder and back right
+  after, also when the reorder fails.
+- It does not create a second course with a title that already exists.
+
 ### Exit codes
 
 `0` ok · `2` bad args · `3` not logged in · `4` couldn't start upload ·
