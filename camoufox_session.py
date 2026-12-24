@@ -113,7 +113,9 @@ async def make_camoufox(headless=False, profile_dir=PROFILE_DIR, profile_locked=
     opts = dict(headless=headless, humanize=1.0, geoip=_geoip_available(),
                 block_images=False, persistent_context=True,
                 user_data_dir=str(profile_dir), window=(1920, 1080),
-                locale="en-US", main_world_eval=True, i_know_what_im_doing=True)
+                locale="en-US", main_world_eval=True, i_know_what_im_doing=True,
+                # Pages with a player must not be heard on the machine.
+                firefox_user_prefs={"media.volume_scale": "0.0"})
     # The library cannot read the version of a build outside its own cache.
     opts["ff_version"] = int(browser_version.split(".")[0])
     # The refresh path holds profile_lock around its cookie backup, browser use,
