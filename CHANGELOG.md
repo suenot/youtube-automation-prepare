@@ -7,6 +7,12 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-24
+
+### Fixed
+
+- The browser makes no sound: a player on a YouTube or Studio page is no longer heard on the machine that runs the job.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added
