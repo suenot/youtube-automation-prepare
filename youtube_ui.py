@@ -316,9 +316,15 @@ async def open_video_via_ui(page, vid: str, log=print) -> bool:
             pass
         return False
     await pause(3000, 5000)
-    if not await click_found({"href": f"/video/{vid}"}):
-        log(f"  open_video_via_ui: row for {vid} not on first page of Content")
-        return False
+    # Content opens on the Videos tab; Studio lists vertical videos of up to three minutes under Shorts
+    if not await click_found({"href": f"/video/{vid}"}, tries=6):
+        if not await click_found({"text": "Shorts"}, tries=3):
+            log("  open_video_via_ui: no Shorts tab in Content")
+            return False
+        await pause(3000, 5000)
+        if not await click_found({"href": f"/video/{vid}"}):
+            log(f"  open_video_via_ui: row for {vid} not on the first page of Videos or Shorts")
+            return False
     await pause(4000, 6000)
     return True
 

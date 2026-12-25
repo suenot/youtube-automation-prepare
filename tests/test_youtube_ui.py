@@ -1,5 +1,5 @@
 import pytest
-from youtube_ui import all_text, first_visible, verify_gate_present
+from youtube_ui import all_text, first_visible, open_video_via_ui, verify_gate_present
 
 
 class FakePage:
@@ -70,3 +70,46 @@ async def test_first_visible_skips_hidden_field_behind_modal():
 
     assert field is page.visible
     assert page.waits == 0
+
+
+class ContentPage:
+    """Studio's Content page: a video is found only on its own tab."""
+    url = "https://studio.youtube.com/channel/x"
+
+    def __init__(self, tabs):
+        self.tabs, self.tab, self.found, self.mouse = tabs, "Videos", None, self
+
+    async def wait_for_timeout(self, _ms):
+        pass
+
+    async def evaluate(self, _js, arg):
+        text = arg.get("text")
+        ok = text == "Content" or text in self.tabs or arg.get("href", "").removeprefix("/video/") in self.tabs[self.tab]
+        self.found = arg
+        return {"x": 50, "y": 50} if ok else None
+
+    async def move(self, _x, _y):
+        pass
+
+    async def click(self, _x, _y):
+        self.tab = self.found.get("text") if self.found.get("text") in self.tabs else self.tab
+
+
+@pytest.mark.asyncio
+async def test_video_is_found_on_the_videos_tab():
+    page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]})
+    assert await open_video_via_ui(page, "aaa") is True
+    assert page.tab == "Videos"
+
+
+@pytest.mark.asyncio
+async def test_short_is_found_on_the_shorts_tab():
+    page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]})
+    assert await open_video_via_ui(page, "bbb") is True
+    assert page.tab == "Shorts"
+
+
+@pytest.mark.asyncio
+async def test_unknown_video_is_reported():
+    page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]})
+    assert await open_video_via_ui(page, "ccc") is False
