@@ -7,6 +7,13 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-25
+
+### Fixed
+
+- Tools that open an existing video in Studio also find Shorts: Studio lists them on their own tab of Content.
+- `set_thumbnail.py` checks the cover of a Short by its 9:16 middle, because YouTube also returns it inside a 16:9 frame, and it never puts the picture into another file field of the page.
+
 ## [0.4.1] - 2026-12-24
 
 ### Fixed

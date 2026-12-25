@@ -35,10 +35,20 @@ from channel import select_channel
 MATCH_MAX = 0.08   # our cover against YouTube's re-encode: about 0.01-0.03; against an auto frame: 0.15 and more
 
 
-def grey32(src) -> bytes:
-    """Decode an image (path or bytes) to 32x18 grey pixels with ffmpeg."""
+def is_tall(png: Path) -> bool:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(png)],
+                       capture_output=True, text=True)
+    w, h = map(int, r.stdout.strip().split(",")[:2])
+    return h > w
+
+
+def grey32(src, tall: bool = False) -> bytes:
+    """Decode an image (path or bytes) to 32x18 grey pixels with ffmpeg.
+
+    tall: the cover of a Short. Studio also shows it in the middle of a 16:9 frame, so only the 9:16 middle counts."""
+    cut = "crop='min(iw,ih*9/16)':ih," if tall else ""
     args = ["ffmpeg", "-v", "error", "-i", "pipe:0" if isinstance(src, bytes) else str(src),
-            "-vf", "scale=32:18,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"]
+            "-vf", cut + "scale=32:18,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"]
     r = subprocess.run(args, input=src if isinstance(src, bytes) else None, capture_output=True)
     return r.stdout if r.returncode == 0 and len(r.stdout) == 32 * 18 else b""
 
@@ -67,7 +77,8 @@ async def shown_thumbs(page, vid: str) -> list[str]:
 
 
 async def verify(page, vid: str, png: Path, tries: int = 3) -> float | None:
-    ref = grey32(png)
+    tall = is_tall(png)
+    ref = grey32(png, tall)
     for t in range(tries):
         await page.reload(wait_until="domcontentloaded", timeout=90_000)
         await page.wait_for_timeout(9000)
@@ -77,7 +88,7 @@ async def verify(page, vid: str, png: Path, tries: int = 3) -> float | None:
                 r = await page.request.get(src, timeout=30_000)
                 if not r.ok:
                     continue
-                d = diff(grey32(await r.body()), ref)
+                d = diff(grey32(await r.body(), tall), ref)
             except Exception:  # noqa: BLE001
                 continue
             log(f"  {vid} shown {src.split('?')[0][-40:]} diff {d:.3f}")
@@ -98,10 +109,10 @@ def record(vid: str, png: Path, handle: str, d: float) -> None:
 
 
 async def set_one(page, vid: str, png: Path) -> bool:
-    el = (await page.query_selector("ytcp-thumbnail-uploader input[type='file']")
-          or await page.query_selector("input[type='file']"))
+    # only the thumbnail field: another file input of the page would take the picture for something else
+    el = await page.query_selector("ytcp-thumbnail-uploader input[type='file']")
     if el is None:
-        log(f"  {vid} no file input found")
+        log(f"  {vid} no thumbnail field on the page")
         return False
     await el.set_input_files(str(png))
     await page.wait_for_timeout(5000)
