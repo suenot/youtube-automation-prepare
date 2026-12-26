@@ -9,6 +9,9 @@ which is the course order passed on the command line.
     playlist.py @marketmaker-cc --title "Complex Arbitrage in Rust" \
         --description "..." --ids=Kskvwt7ethI,k2Qckzv6uSM,...
 
+    playlist.py @marketmaker-cc --existing-only --title "..." --ids=...
+        # a course or playlist that must exist already: a wrong title is an error, not a new playlist
+
 Use --ids=... (with "=") because some video ids start with "-".
 """
 import argparse
@@ -168,12 +171,12 @@ async def add_one(page, vid, title, description, allow_create):
 
 async def run(args):
     ids = [v.strip() for v in args.ids.split(",") if v.strip()]
-    async with make_camoufox(False) as ctx:
+    async with make_camoufox(not args.headed) as ctx:
         page = await prepare_page(ctx)
         await page.goto(STUDIO, wait_until="domcontentloaded", timeout=60000)
         await page.wait_for_timeout(4000)
         await select_channel(page, handle=args.channel_handle)
-        allow_create = True
+        allow_create = not args.existing_only
         failed = []
         for vid in ids:
             try:
@@ -185,7 +188,7 @@ async def run(args):
                 log(f"  FAILED {vid}: {str(exc).splitlines()[0]}")
                 failed.append(vid)
         if failed:
-            log(f"FAILED IDS {args.channel_handle}: {','.join(failed)}")
+            raise RuntimeError(f"FAILED IDS {args.channel_handle}: {','.join(failed)}")
         log(f"RESULT {args.channel_handle}: {len(ids)} videos in '{args.title}'")
 
 
@@ -196,6 +199,8 @@ def main():
     p.add_argument("--description", default="")
     p.add_argument("--ids", required=True, help="comma-separated, in watching order; pass as --ids=...")
     p.add_argument("--remove", action="store_true", help="take the ids OUT of the playlist (to re-add them in order)")
+    p.add_argument("--existing-only", action="store_true", help="never create the playlist: fail when the title is not in the list")
+    p.add_argument("--headed", action="store_true", help="show the browser window")
     args = p.parse_args()
     try:
         asyncio.run(run(args))

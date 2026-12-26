@@ -193,6 +193,13 @@ python course.py @handle --fix-order PLxxxx --order Manual --spec course.json
 python course.py @handle --update PLxxxx --spec course.json
 ```
 
+To add a new video to a course that exists, use `playlist.py` with `--existing-only`:
+a wrong title is then an error and never makes a second playlist.
+
+```bash
+python playlist.py @handle --existing-only --title "Exact course title" --ids=VIDEO_ID
+```
+
 The spec is JSON: `title`, `description`, `language` (as Studio names it,
 for example `English`) and `videos`, a list of `{"id", "title"}` in watching order.
 `visibility` is optional (`Public`, `Unlisted` or `Private`): without it Studio
