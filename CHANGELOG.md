@@ -7,6 +7,12 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-27
+
+### Fixed
+
+- `course.py` waits up to 20 seconds for the language list of Studio instead of a fixed 1.5 seconds. On a slow page the run stopped with "language not in the list" after `--fix-order`, and a non-English course stayed marked as English. The switch back is now tried twice.
+
 ## [0.4.4] - 2026-12-26
 
 ### Added
