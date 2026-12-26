@@ -7,6 +7,20 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-26
+
+### Added
+
+- `playlist.py --existing-only` adds videos to a course or playlist that already exists. A title that is not in the list is an error, so a typo no longer creates a second playlist.
+
+### Changed
+
+- `playlist.py` runs without a window, like the other tools. `--headed` shows it.
+
+### Fixed
+
+- `playlist.py` ends with an error code when a video could not be added. It used to report success.
+
 ## [0.4.3] - 2026-12-26
 
 ### Added
