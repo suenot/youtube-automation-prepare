@@ -7,6 +7,21 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-26
+
+### Added
+
+- `course.py` takes `visibility` from the spec. Studio makes a new course public by default, also when its videos are still private.
+
+### Fixed
+
+- `finish_draft.py` opens the draft by the page of its own video. The list has the same "Edit draft" button on every row and keeps Shorts on another tab, so it could open another draft or none.
+- `finish_draft.py` ends after Save. It waited up to an hour for the transfer of a file that YouTube already had.
+- `set_thumbnail.py` presses Save after Studio has taken the picture and waits for "Changes saved". It used to save the page too early, and the cover was lost.
+- `course.py` reads the order of a course made of Shorts, which youtube.com shows as a grid of covers.
+- Tools that open an existing video go to its page when the row is not on the first page of Content.
+- `VERSION` follows the changelog again (it still said 0.4.1 in 0.4.2).
+
 ## [0.4.2] - 2026-12-25
 
 ### Fixed

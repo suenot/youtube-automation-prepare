@@ -38,3 +38,27 @@ async def test_wait_for_draft_banner_handles_late_studio_mount(monkeypatch):
 
     assert button is page.button
     assert page.waits == 2
+
+
+@pytest.mark.asyncio
+async def test_open_draft_goes_to_the_page_of_this_video(monkeypatch):
+    page = DelayedDraftPage()
+    visited, clicked = [], []
+
+    async def goto(url, **_kwargs):
+        visited.append(url)
+
+    async def text(_page):
+        return "this video is in a draft state"
+
+    async def click(_page, button):
+        clicked.append(button)
+        return True
+
+    page.goto = goto
+    monkeypatch.setattr(finish_draft.ui, "all_text", text)
+    monkeypatch.setattr(finish_draft, "click_draft_banner", click)
+
+    assert await finish_draft.open_draft(page, "abc") is True
+    assert visited == ["https://studio.youtube.com/video/abc/edit"]
+    assert clicked == [page.button]

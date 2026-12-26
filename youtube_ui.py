@@ -323,38 +323,10 @@ async def open_video_via_ui(page, vid: str, log=print) -> bool:
             return False
         await pause(3000, 5000)
         if not await click_found({"href": f"/video/{vid}"}):
-            log(f"  open_video_via_ui: row for {vid} not on the first page of Videos or Shorts")
-            return False
+            log(f"  open_video_via_ui: row for {vid} not on the first page of Videos or Shorts, opening its page")
+            await page.goto(f"https://studio.youtube.com/video/{vid}/edit", wait_until="domcontentloaded",
+                            timeout=60_000)
+            await pause(4000, 6000)
+            return f"/video/{vid}" in page.url
     await pause(4000, 6000)
-    return True
-
-
-async def open_draft_via_ui(page, log=print) -> bool:
-    """Studio -> Content -> the draft row's "Edit draft" button (reopens the upload
-    wizard with the file attached). Clicks the first draft in the list."""
-    import random
-
-    async def pause(lo, hi):
-        await page.wait_for_timeout(random.randint(lo, hi))
-
-    if "studio.youtube.com" not in page.url:
-        await page.goto("https://studio.youtube.com", wait_until="domcontentloaded",
-                        timeout=60_000)
-        await pause(5000, 8000)
-    for arg in ({"text": "Content"}, {"text": "Edit draft"}):
-        ok = False
-        for _ in range(15):
-            pos = await page.evaluate(JS_FIND_RECT, arg)
-            if pos:
-                await page.mouse.move(pos["x"] - random.randint(5, 25),
-                                      pos["y"] - random.randint(3, 12))
-                await pause(300, 800)
-                await page.mouse.click(pos["x"], pos["y"])
-                ok = True
-                break
-            await pause(1500, 2500)
-        if not ok:
-            log(f"  open_draft_via_ui: {arg['text']} not found, url={page.url}")
-            return False
-        await pause(3000, 5000)
     return True
