@@ -195,6 +195,8 @@ python course.py @handle --update PLxxxx --spec course.json
 
 The spec is JSON: `title`, `description`, `language` (as Studio names it,
 for example `English`) and `videos`, a list of `{"id", "title"}` in watching order.
+`visibility` is optional (`Public`, `Unlisted` or `Private`): without it Studio
+makes the course public.
 
 - Videos are picked in the Add videos dialog by the id in their thumbnail URL.
 - The dialog does not keep the click order, and a new course defaults to

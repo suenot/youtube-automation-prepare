@@ -108,6 +108,17 @@ def record(vid: str, png: Path, handle: str, d: float) -> None:
                               indent=1), encoding="utf-8")
 
 
+UPLOADER_JS = """() => {
+  const box = document.querySelector('ytcp-thumbnail-uploader');
+  const save = document.querySelector('ytcp-button#save');
+  return {text: box ? box.innerText : '', pictures: box ? [...box.querySelectorAll('img')].filter(i => i.naturalWidth > 0).length : 0,
+          can_save: !!save && save.getAttribute('aria-disabled') !== 'true'}; }"""
+
+
+def picture_taken(state: dict) -> bool:
+    return "Uploading" not in state["text"] and state["pictures"] > 0 and state["can_save"]
+
+
 async def set_one(page, vid: str, png: Path) -> bool:
     # only the thumbnail field: another file input of the page would take the picture for something else
     el = await page.query_selector("ytcp-thumbnail-uploader input[type='file']")
@@ -115,17 +126,21 @@ async def set_one(page, vid: str, png: Path) -> bool:
         log(f"  {vid} no thumbnail field on the page")
         return False
     await el.set_input_files(str(png))
-    await page.wait_for_timeout(5000)
-    for name in ("Save", "SAVE"):
-        try:
-            await page.get_by_role("button", name=name).first.click(timeout=6000)
-            await page.wait_for_timeout(6000)
-            log(f"{vid} clicked Save")
-            return True
-        except Exception:
-            continue
-    log(f"  {vid} could not click Save")
-    return False
+    for _ in range(30):  # Save pressed while the picture is still on its way saves the page without it
+        await page.wait_for_timeout(2000)
+        if picture_taken(await page.evaluate(UPLOADER_JS)):
+            break
+    else:
+        log(f"  {vid} the picture was not taken in 60 s")
+        return False
+    try:
+        await page.get_by_role("button", name="Save", exact=True).first.click(timeout=8000)
+        await page.get_by_text("Changes saved").first.wait_for(state="visible", timeout=30_000)
+    except Exception as e:  # noqa: BLE001
+        log(f"  {vid} not saved: {str(e).splitlines()[0][:80]}")
+        return False
+    log(f"{vid} changes saved")
+    return True
 
 
 async def main(handle: str, pairs: list[tuple[str, Path]], check_only: bool) -> int:

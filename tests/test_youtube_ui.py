@@ -76,8 +76,9 @@ class ContentPage:
     """Studio's Content page: a video is found only on its own tab."""
     url = "https://studio.youtube.com/channel/x"
 
-    def __init__(self, tabs):
+    def __init__(self, tabs, opens=False):
         self.tabs, self.tab, self.found, self.mouse = tabs, "Videos", None, self
+        self.opens = opens
 
     async def wait_for_timeout(self, _ms):
         pass
@@ -90,6 +91,9 @@ class ContentPage:
 
     async def move(self, _x, _y):
         pass
+
+    async def goto(self, url, **_kw):
+        self.url = url if self.opens else "https://studio.youtube.com/channel/x"
 
     async def click(self, _x, _y):
         self.tab = self.found.get("text") if self.found.get("text") in self.tabs else self.tab
@@ -113,3 +117,9 @@ async def test_short_is_found_on_the_shorts_tab():
 async def test_unknown_video_is_reported():
     page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]})
     assert await open_video_via_ui(page, "ccc") is False
+
+
+@pytest.mark.asyncio
+async def test_video_missing_from_the_list_is_opened_by_its_page():
+    page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]}, opens=True)
+    assert await open_video_via_ui(page, "ccc") is True

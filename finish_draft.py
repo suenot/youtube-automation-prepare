@@ -46,9 +46,21 @@ async def click_draft_banner(page, button):
         return await ui.mouse_click(page, button)
 
 
+async def open_draft(page, vid: str) -> bool:
+    """Reopen the upload wizard of this very draft from its own page. In Content
+    every draft row has the same button without an id, and a Short stands on
+    another tab, so the list can open the wrong draft or none."""
+    await page.goto(STUDIO_VIDEO.format(vid=vid), wait_until="domcontentloaded", timeout=60_000)
+    button = await wait_for_draft_banner(page)
+    if button is None:
+        log(f"  {vid}: no draft banner on its page, url={page.url}")
+        return False
+    return await click_draft_banner(page, button)
+
+
 async def finish(page, vid: str, meta, thumbnail: str, visibility: str,
                  made_for_kids: bool, debug: bool) -> bool:
-    if not await ui.open_draft_via_ui(page, log):
+    if not await open_draft(page, vid):
         return False
     await page.wait_for_timeout(3000)
 
@@ -58,7 +70,7 @@ async def finish(page, vid: str, meta, thumbnail: str, visibility: str,
         return False
     if not await set_visibility(page, visibility, debug):
         return False
-    return await save(page, debug)
+    return await save(page, debug, uploading=False)
 
 
 async def main(args) -> int:

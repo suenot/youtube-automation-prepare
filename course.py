@@ -12,6 +12,7 @@ course order is the watching order (Day 1 first).
         # existing course: retype title and description from the spec
 
 spec JSON: {"title": ..., "description": ..., "language": "English",
+            "visibility": "Private",   # optional: Public, Unlisted or Private; Studio's default is Public
             "videos": [{"id": "...", "title": "..."}, ...]}   # watching order
 
 --dry-run fills everything and stops before the final Create (screenshots in debug/).
@@ -152,6 +153,25 @@ async def set_language(page, language):
     raise RuntimeError(f"language {language!r} not in the list")
 
 
+async def set_visibility(page, visibility):
+    """Studio makes a new course public unless told otherwise."""
+    trig = page.locator("ytcp-dropdown-trigger").filter(has_text="Visibility").last
+    if (await trig.inner_text()).strip().endswith(visibility):
+        return
+    await trig.click()
+    await page.wait_for_timeout(1500)
+    opt = page.locator("tp-yt-paper-item").filter(has_text=visibility)
+    for i in range(await opt.count()):
+        o = opt.nth(i)
+        if await o.is_visible() and (await o.inner_text()).strip().split("\n")[0] == visibility:
+            await o.click()
+            await page.wait_for_timeout(1000)
+            break
+    if not (await trig.inner_text()).strip().endswith(visibility):
+        await shot(page, "course_novisibility", True)
+        raise RuntimeError(f"visibility {visibility!r} was not set")
+
+
 async def pick_videos(page, videos):
     await page.get_by_text("Add videos", exact=True).last.click()
     await page.get_by_role("heading", name="Add videos").last.wait_for(state="visible", timeout=20000)
@@ -198,6 +218,8 @@ async def run(args):
         await open_new_course(page)
         await fill_text(page, "Add title", spec["title"])
         await fill_text(page, "Add description", spec["description"])
+        if spec.get("visibility"):
+            await set_visibility(page, spec["visibility"])
         await set_language(page, spec["language"])
         await pick_videos(page, videos)
         leaves = await page.evaluate(JS_LEAVES)
@@ -257,9 +279,10 @@ async def set_default_order(page, pid, order="Manual"):
     log(f"  default order saved: {order!r}")
 
 
-JS_ORDER = """() => [...document.querySelectorAll('ytd-playlist-video-renderer')].map(r => {
-  const a = r.querySelector('a#video-title, a[href*="watch?v="]');
-  const m = a && a.href.match(/v=([\\w-]{11})/);
+# a playlist of Shorts only is a grid of covers with /shorts/ links, not a list of rows
+JS_ORDER = """() => [...document.querySelectorAll('ytd-playlist-video-renderer, ytd-rich-item-renderer')].map(r => {
+  const a = r.querySelector('a#video-title, a[href*="watch?v="], a[href*="/shorts/"]');
+  const m = a && a.href.match(/(?:v=|shorts.)([\\w-]{11})/);
   return m ? m[1] : null; }).filter(Boolean)"""
 
 

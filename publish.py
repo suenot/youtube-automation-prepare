@@ -698,7 +698,8 @@ async def _save_landed(page, done_locator):
     return any(m in text for m in SAVED_MARKERS)
 
 
-async def save(page, debug):
+async def save(page, debug, uploading=True):
+    """uploading=False: the file is already on YouTube (a reopened draft), so there is no transfer to wait for."""
     if not await validate_details_before_action(page, debug, "Save"):
         log("  ERROR: refusing Save while a visible form field is invalid")
         return False
@@ -724,7 +725,7 @@ async def save(page, debug):
         log("  ERROR: Save did not take effect (details dialog still open)")
         return False
     log("  clicked Save")
-    return await wait_for_upload(page, debug)
+    return await wait_for_upload(page, debug) if uploading else True
 
 
 async def wait_for_upload(page, debug):
