@@ -138,19 +138,25 @@ async def fill_text(page, label, text):
     raise RuntimeError(f"{label}: text did not land")
 
 
+async def pick_language(page, language, tries=40):
+    """Click the exact language in the open dropdown. A slow Studio fills the
+    list some seconds after the click, so look again until it is there."""
+    opt = page.locator("tp-yt-paper-item").filter(has_text=language)
+    for _ in range(tries):
+        for i in range(await opt.count()):
+            o = opt.nth(i)
+            if (await o.inner_text()).strip() == language:
+                await o.scroll_into_view_if_needed()
+                await o.click()
+                await page.wait_for_timeout(1000)
+                return
+        await page.wait_for_timeout(500)
+    raise RuntimeError(f"language {language!r} not in the list")
+
+
 async def set_language(page, language):
     await page.get_by_text("Select", exact=True).last.click()
-    await page.wait_for_timeout(1500)
-    opt = page.locator("tp-yt-paper-item").filter(has_text=language)
-    n = await opt.count()
-    for i in range(n):
-        o = opt.nth(i)
-        if (await o.inner_text()).strip() == language:
-            await o.scroll_into_view_if_needed()
-            await o.click()
-            await page.wait_for_timeout(1000)
-            return
-    raise RuntimeError(f"language {language!r} not in the list")
+    await pick_language(page, language)
 
 
 async def set_visibility(page, visibility):
@@ -347,17 +353,7 @@ async def set_playlist_language(page, pid, language):
     if (await trig.inner_text()).strip().endswith(language):
         return
     await trig.click()
-    await page.wait_for_timeout(1500)
-    opt = page.locator("tp-yt-paper-item").filter(has_text=language)
-    for i in range(await opt.count()):
-        o = opt.nth(i)
-        if (await o.inner_text()).strip() == language:
-            await o.scroll_into_view_if_needed()
-            await o.click()
-            break
-    else:
-        raise RuntimeError(f"language {language!r} not in the list")
-    await page.wait_for_timeout(1200)
+    await pick_language(page, language)
     await page.get_by_role("button", name="Save", exact=True).last.click()
     await page.wait_for_timeout(5000)
     await page.reload(wait_until="domcontentloaded")
@@ -383,7 +379,11 @@ async def reorder(page, pid, ids, language):
     try:
         await reorder_on_youtube(page, pid, ids)
     finally:
-        await set_playlist_language(page, pid, language)
+        try:
+            await set_playlist_language(page, pid, language)
+        except Exception as e:      # the course must not stay in English
+            log(f"  language not switched back ({e}); trying once more")
+            await set_playlist_language(page, pid, language)
 
 
 async def update_details(page, pid, spec):
