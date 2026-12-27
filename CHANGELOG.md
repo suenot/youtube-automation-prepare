@@ -7,6 +7,12 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+### Added
+
+- `schedule_list.py` schedules a list of videos and Shorts in one Studio session. Each video has its own date, and the list is read back from Studio after every save. Before, a series needed one command and one browser start per video, and Shorts could not be scheduled from the content list.
+
 ## [0.4.5] - 2026-12-27
 
 ### Fixed
