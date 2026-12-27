@@ -272,8 +272,11 @@ JS_FIND_RECT = r"""
       if(el.shadowRoot) walk(el.shadowRoot);
       const ok = href ? (el.tagName==='A' && (el.getAttribute('href')||'').includes(href))
                       : (((el.innerText||el.textContent||'').replace(/\s+/g,' ').trim())===text && el.children.length<4);
-      if(ok){const r=el.getBoundingClientRect();
-        if(r.width>0&&r.height>0){hit={x:r.x+r.width/2,y:r.y+r.height/2};return}}
+      if(ok){let r=el.getBoundingClientRect();
+        if(r.width>0&&r.height>0){
+          // a click outside the window hits nothing: bring the element in first
+          if(r.top<0||r.bottom>innerHeight){el.scrollIntoView({block:'center'});r=el.getBoundingClientRect()}
+          hit={x:r.x+r.width/2,y:r.y+r.height/2};return}}
     }
   }
   walk(document); return hit;
@@ -301,6 +304,20 @@ async def open_video_via_ui(page, vid: str, log=print) -> bool:
             await pause(1500, 2500)
         return False
 
+    async def opened(tries=8):
+        for _ in range(tries):
+            if f"/video/{vid}" in page.url:
+                await pause(4000, 6000)
+                return True
+            await pause(1000, 1500)
+        return False
+
+    async def open_directly(why):
+        log(f"  open_video_via_ui: {why}, opening its page")
+        await page.goto(f"https://studio.youtube.com/video/{vid}/edit", wait_until="domcontentloaded",
+                        timeout=60_000)
+        return await opened()
+
     if f"/video/{vid}" in page.url:
         return True
     if "studio.youtube.com" not in page.url:
@@ -323,10 +340,5 @@ async def open_video_via_ui(page, vid: str, log=print) -> bool:
             return False
         await pause(3000, 5000)
         if not await click_found({"href": f"/video/{vid}"}):
-            log(f"  open_video_via_ui: row for {vid} not on the first page of Videos or Shorts, opening its page")
-            await page.goto(f"https://studio.youtube.com/video/{vid}/edit", wait_until="domcontentloaded",
-                            timeout=60_000)
-            await pause(4000, 6000)
-            return f"/video/{vid}" in page.url
-    await pause(4000, 6000)
-    return True
+            return await open_directly(f"row for {vid} not on the first page of Videos or Shorts")
+    return await opened() or await open_directly(f"the click on the row of {vid} opened nothing")
