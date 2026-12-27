@@ -178,6 +178,27 @@ Add `--dry-run --debug` to fill and screenshot the schedule without saving it.
 The command verifies the active channel, timezone, accepted date/time and the
 values stored by Studio after saving. Re-running the same schedule is a no-op.
 
+#### A series of videos and Shorts
+
+`schedule_list.py` schedules a whole plan in one browser session. The plan holds one
+time zone (as Studio's zone list names the city) and the videos in any order;
+`kind` is the tab that holds the video, `video` or `short`:
+
+```json
+{"timezone": "New York",
+ "videos": [{"id": "VIDEO_ID", "kind": "short", "date": "2026-12-28", "time": "4:00 PM"}]}
+```
+
+```bash
+python schedule_list.py @handle CHANNEL_ID plan.json --dry-run --only VIDEO_ID
+python schedule_list.py @handle CHANNEL_ID plan.json
+```
+
+Every video must be Private before the run. After saving, the row is read again and
+must say Scheduled; its text goes into the plan as `studio`. Studio shows that date in
+the time zone of this computer, so it can differ from the plan by a day. The run stops
+at the first failure. Start it again: videos that are already scheduled are skipped.
+
 ### Playlists and courses
 
 `playlist.py` puts videos into a plain playlist in watching order. `course.py`
