@@ -76,9 +76,9 @@ class ContentPage:
     """Studio's Content page: a video is found only on its own tab."""
     url = "https://studio.youtube.com/channel/x"
 
-    def __init__(self, tabs, opens=False):
+    def __init__(self, tabs, opens=False, dead=False):
         self.tabs, self.tab, self.found, self.mouse = tabs, "Videos", None, self
-        self.opens = opens
+        self.opens, self.dead = opens, dead  # dead: a click on a row hits nothing
 
     async def wait_for_timeout(self, _ms):
         pass
@@ -97,6 +97,8 @@ class ContentPage:
 
     async def click(self, _x, _y):
         self.tab = self.found.get("text") if self.found.get("text") in self.tabs else self.tab
+        if "href" in self.found and not self.dead:
+            self.url = f"https://studio.youtube.com{self.found['href']}/edit"
 
 
 @pytest.mark.asyncio
@@ -123,3 +125,16 @@ async def test_unknown_video_is_reported():
 async def test_video_missing_from_the_list_is_opened_by_its_page():
     page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]}, opens=True)
     assert await open_video_via_ui(page, "ccc") is True
+
+
+@pytest.mark.asyncio
+async def test_click_that_opens_nothing_is_not_a_success():
+    page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]}, dead=True)
+    assert await open_video_via_ui(page, "bbb") is False
+
+
+@pytest.mark.asyncio
+async def test_click_that_opens_nothing_leads_to_the_page_of_the_video():
+    page = ContentPage({"Videos": ["aaa"], "Shorts": ["bbb"]}, opens=True, dead=True)
+    assert await open_video_via_ui(page, "bbb") is True
+    assert "/video/bbb" in page.url

@@ -7,6 +7,12 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-27
+
+### Fixed
+
+- `set_thumbnail.py` and `edit_details.py` open a video whose row stands below the visible part of the Content list. Scheduled videos stand first there, so a video uploaded today was reported as opened while the list was still on the screen (#18).
+
 ## [0.5.0] - 2026-12-27
 
 ### Added
