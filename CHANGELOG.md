@@ -7,6 +7,14 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-28
+
+### Fixed
+
+- `delete_video.py` waits up to 45 seconds for the "Delete" entry of the Options menu instead of one look after 1.5 seconds. On a slow page it stopped with "no 'Delete' entry" and the video stayed (#20).
+- `delete_video.py` reports `DELETED` only when Studio shows its error page for the video. A page that was slow to load used to give the same answer. An unclear result is now "NOT CONFIRMED" with exit code 1 (#20).
+- `VERSION` follows the changelog again (it still said 0.4.4 in 0.5.1).
+
 ## [0.5.1] - 2026-12-27
 
 ### Fixed
