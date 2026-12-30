@@ -7,6 +7,12 @@ Versioning.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- `retitle.py`: drops "(Day N)" and "(Lesson N)" from all titles of a channel in one Studio session. A first run lists the videos and writes a plan, `--apply` renames what the plan says.
+
 ## [0.5.2] - 2026-12-28
 
 ### Fixed
